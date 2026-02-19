@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PHPDoc Parser Diff Viewer</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jsondiffpatch/lib/formatters/styles/html.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jsondiffpatch/lib/formatters/styles/annotated.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.11.1/build/styles/github.min.css">
+<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.11.1/build/highlight.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; flex-direction: column; height: 100vh; background: #f5f5f5; color: #333; }
+
+/* Stats bar */
+.stats-bar { display: flex; gap: 16px; padding: 12px 16px; background: #1a1a2e; color: #eee; font-size: 13px; flex-shrink: 0; align-items: center; }
+.stats-bar .stat { display: flex; align-items: center; gap: 4px; }
+.stats-bar .stat-value { font-weight: 700; font-size: 15px; }
+.stats-bar .stat-label { opacity: 0.7; }
+.stats-bar .stat.unresolved .stat-value { color: #ff6b6b; }
+.stats-bar .stat.baseline .stat-value { color: #69db7c; }
+.stats-bar .stat.ws .stat-value { color: #74c0fc; }
+.stats-bar h1 { font-size: 16px; margin-right: auto; }
+
+/* Layout */
+.main { display: flex; flex: 1; overflow: hidden; }
+
+/* Sidebar */
+.sidebar { width: 300px; background: #fff; border-right: 1px solid #ddd; display: flex; flex-direction: column; flex-shrink: 0; overflow: hidden; }
+.sidebar-header { padding: 12px; border-bottom: 1px solid #eee; font-weight: 600; font-size: 13px; }
+.file-tree { overflow-y: auto; flex: 1; font-size: 13px; }
+.file-item { padding: 6px 12px; cursor: pointer; display: flex; justify-content: space-between; border-bottom: 1px solid #f0f0f0; }
+.file-item:hover { background: #f0f7ff; }
+.file-item.active { background: #e3f2fd; font-weight: 600; }
+.file-item .count { background: #e0e0e0; border-radius: 10px; padding: 1px 8px; font-size: 11px; min-width: 24px; text-align: center; }
+.file-item .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; margin-right: 8px; }
+
+/* Filters */
+.filters { padding: 12px; border-bottom: 1px solid #eee; display: flex; flex-direction: column; gap: 8px; background: #fafafa; }
+.filters label { font-size: 12px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.filters select, .filters input[type="text"] { width: 100%; padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 12px; }
+.filter-group { display: flex; flex-direction: column; gap: 4px; }
+.filter-group-label { font-size: 11px; font-weight: 600; text-transform: uppercase; color: #666; }
+
+/* Content */
+.content { flex: 1; overflow-y: auto; padding: 16px; }
+
+/* Change cards */
+.change-card { background: #fff; border: 1px solid #ddd; border-radius: 8px; margin-bottom: 12px; overflow: hidden; }
+.change-header { padding: 10px 14px; background: #fafafa; border-bottom: 1px solid #eee; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.change-header .breadcrumb { font-size: 12px; color: #555; font-family: monospace; }
+.change-header .entity-badge { font-size: 10px; padding: 2px 5px; border-radius: 4px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; flex-shrink: 0; }
+.entity-badge.file { background: #e3f2fd; color: #1565c0; }
+.entity-badge.class { background: #f3e5f5; color: #7b1fa2; }
+.entity-badge.method { background: #e8f5e9; color: #2e7d32; }
+.entity-badge.function { background: #fff3e0; color: #e65100; }
+.entity-badge.hook { background: #fce4ec; color: #c62828; }
+.entity-badge.property { background: #fff9c4; color: #f57f17; }
+.entity-badge.tag { background: #e0f2f1; color: #00695c; }
+.entity-badge.argument { background: #f1f8e9; color: #558b2f; }
+.breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; font-size: 12px; color: #555; font-family: monospace; }
+.breadcrumb .sep { color: #bbb; padding: 0 2px; font-family: sans-serif; }
+.breadcrumb .seg { color: #333; }
+.change-header .category-badge { font-size: 10px; padding: 2px 6px; border-radius: 4px; background: #e8eaf6; color: #283593; }
+.change-header .ws-badge { font-size: 10px; padding: 2px 6px; border-radius: 4px; background: #e0f7fa; color: #00695c; }
+.change-body { display: flex; }
+.change-diff { flex: 1; width: 50%; padding: 10px 14px; overflow-x: auto; font-size: 12px; }
+.change-source { width: 50%; border-left: 1px solid #eee; padding: 10px; background: #f8f9fa; overflow-x: auto; flex-shrink: 0; }
+.change-source pre { font-size: 11px; margin: 0; overflow-x: auto; }
+.change-source pre code { white-space: pre; }
+.change-source .source-header { font-size: 11px; font-weight: 600; color: #666; margin-bottom: 6px; }
+.change-source .source-wrap { display: flex; overflow-x: auto; }
+.change-source .line-numbers { padding: 0; margin: 0; text-align: right; user-select: none; color: #999; font-size: 11px; font-family: monospace; border-right: 1px solid #ddd; padding-right: 8px; margin-right: 8px; white-space: pre; flex-shrink: 0; }
+.change-source .source-wrap pre { flex: 1; margin: 0; overflow: visible; }
+
+/* jsondiffpatch overrides */
+.change-diff .jsondiffpatch-delta { font-size: 12px; }
+
+/* Grouped changes */
+.grouped-label { font-size: 11px; color: #888; padding: 4px 14px; background: #f0f0f0; border-bottom: 1px solid #eee; }
+
+/* Loading / empty states */
+.loading { display: flex; align-items: center; justify-content: center; height: 100%; font-size: 16px; color: #888; }
+.empty-state { text-align: center; padding: 40px; color: #888; }
+
+/* Visible changes counter */
+.visible-count { padding: 8px 12px; font-size: 12px; color: #666; border-bottom: 1px solid #eee; background: #fafafa; }
+</style>
+</head>
+<body>
+
+<div class="stats-bar">
+	<h1>PHPDoc Parser Diff Viewer</h1>
+	<div class="stat"><span class="stat-value" id="stat-total">-</span><span class="stat-label">total</span></div>
+	<div class="stat ws"><span class="stat-value" id="stat-ws">-</span><span class="stat-label">whitespace</span></div>
+</div>
+
+<div class="main">
+	<div class="sidebar">
+		<div class="filters">
+			<div class="filter-group">
+				<span class="filter-group-label">Display</span>
+				<label><input type="checkbox" id="filter-ws" checked> Show whitespace-only</label>
+				<label><input type="checkbox" id="filter-baseline" checked> Show baseline-matched</label>
+			</div>
+			<div class="filter-group">
+				<span class="filter-group-label">Category</span>
+				<select id="filter-category"><option value="">All categories</option></select>
+			</div>
+			<div class="filter-group">
+				<span class="filter-group-label">Entity Type</span>
+				<select id="filter-entity"><option value="">All types</option>
+					<option value="file">File</option>
+					<option value="class">Class</option>
+					<option value="method">Method</option>
+					<option value="function">Function</option>
+					<option value="hook">Hook</option>
+				</select>
+			</div>
+			<div class="filter-group">
+				<span class="filter-group-label">Search</span>
+				<input type="text" id="filter-search" placeholder="Search context labels...">
+			</div>
+		</div>
+		<div class="visible-count" id="visible-count"></div>
+		<div class="file-tree" id="file-tree"></div>
+	</div>
+	<div class="content" id="content">
+		<div class="loading" id="loading">Loading diff data...</div>
+	</div>
+</div>
+
+<script type="module">
+import * as jsondiffpatch from 'https://cdn.jsdelivr.net/npm/jsondiffpatch@0.7.3/+esm';
+import * as htmlFormatter from 'https://cdn.jsdelivr.net/npm/jsondiffpatch@0.7.3/lib/formatters/html.js';
+
+let diffData = null;
+let sourceMap = null;
+let currentFile = null;
+
+// --- Load data ---
+async function loadData() {
+	try {
+		const [diffResp, sourceResp] = await Promise.allSettled([
+			fetch('diff-data.json').then(r => r.ok ? r.json() : Promise.reject('Not found')),
+			fetch('source-map.json').then(r => r.ok ? r.json() : Promise.reject('Not found')),
+		]);
+
+		if (diffResp.status === 'rejected') {
+			document.getElementById('loading').textContent = 'Error: Could not load diff-data.json. Run generate-diff.mjs first.';
+			return;
+		}
+
+		diffData = diffResp.value;
+		sourceMap = sourceResp.status === 'fulfilled' ? sourceResp.value : {};
+
+		init();
+	} catch (e) {
+		document.getElementById('loading').textContent = 'Error loading data: ' + e.message;
+	}
+}
+
+function init() {
+	// Stats
+	const stats = diffData.stats;
+	document.getElementById('stat-total').textContent = stats.total;
+	document.getElementById('stat-ws').textContent = stats.whitespaceOnly;
+
+	// Category filter
+	const catSelect = document.getElementById('filter-category');
+	for (const [key, val] of Object.entries(diffData.categories || {})) {
+		const opt = document.createElement('option');
+		opt.value = key;
+		opt.textContent = `${val.label} (${val.count})`;
+		catSelect.appendChild(opt);
+	}
+
+	// Build file tree
+	renderFileTree();
+
+	// Bind filter events
+	document.getElementById('filter-ws').addEventListener('change', applyFilters);
+	document.getElementById('filter-baseline').addEventListener('change', applyFilters);
+	document.getElementById('filter-category').addEventListener('change', applyFilters);
+	document.getElementById('filter-entity').addEventListener('change', applyFilters);
+	document.getElementById('filter-search').addEventListener('input', debounce(applyFilters, 200));
+
+	// Show first file
+	const firstFile = Object.keys(diffData.files)[0];
+	if (firstFile) selectFile(firstFile);
+
+	document.getElementById('loading').style.display = 'none';
+}
+
+function renderFileTree() {
+	const tree = document.getElementById('file-tree');
+	tree.innerHTML = '';
+
+	const files = Object.entries(diffData.files)
+		.map(([path, data]) => {
+			const visibleChanges = filterChanges(data.changes);
+			return { path, total: data.changes.length, visible: visibleChanges.length };
+		})
+		.filter(f => f.visible > 0)
+		.sort((a, b) => a.path.localeCompare(b.path));
+
+	document.getElementById('visible-count').textContent =
+		`${files.length} files, ${files.reduce((s, f) => s + f.visible, 0)} changes`;
+
+	for (const file of files) {
+		const div = document.createElement('div');
+		div.className = 'file-item' + (file.path === currentFile ? ' active' : '');
+		div.innerHTML = `<span class="path" title="${escHtml(file.path)}">${escHtml(file.path)}</span><span class="count">${file.visible}</span>`;
+		div.addEventListener('click', () => selectFile(file.path));
+		tree.appendChild(div);
+	}
+}
+
+function selectFile(path) {
+	currentFile = path;
+	renderFileTree();
+	renderChanges(path);
+}
+
+function renderChanges(path) {
+	const content = document.getElementById('content');
+	const fileData = diffData.files[path];
+	if (!fileData) {
+		content.innerHTML = '<div class="empty-state">No data for this file.</div>';
+		return;
+	}
+
+	const changes = filterChanges(fileData.changes);
+	if (changes.length === 0) {
+		content.innerHTML = '<div class="empty-state">No changes match current filters.</div>';
+		return;
+	}
+
+	content.innerHTML = '';
+
+	for (const change of changes) {
+		const card = document.createElement('div');
+		card.className = 'change-card';
+
+		// Header
+		const header = document.createElement('div');
+		header.className = 'change-header';
+
+		header.appendChild(renderBreadcrumb(change.context, currentFile));
+		if (change.category) {
+			header.innerHTML += `<span class="category-badge">${escHtml(change.category)}</span>`;
+		}
+		if (change.whitespaceOnly) {
+			header.innerHTML += `<span class="ws-badge">whitespace only</span>`;
+		}
+
+		card.appendChild(header);
+
+		// Grouped children indicator
+		if (change.children && change.children.length > 0) {
+			const groupLabel = document.createElement('div');
+			groupLabel.className = 'grouped-label';
+			groupLabel.textContent = `${change.children.length} grouped changes`;
+			card.appendChild(groupLabel);
+		}
+
+		// Body
+		const body = document.createElement('div');
+		body.className = 'change-body';
+
+		// Diff pane
+		const diffPane = document.createElement('div');
+		diffPane.className = 'change-diff';
+
+		try {
+			if (change.children && change.children.length > 0) {
+				// Render each child delta
+				for (const child of change.children) {
+					const childDiv = document.createElement('div');
+					childDiv.style.marginBottom = '8px';
+					childDiv.style.borderBottom = '1px solid #eee';
+					childDiv.style.paddingBottom = '8px';
+					const label = document.createElement('div');
+					label.style.fontSize = '11px';
+					label.style.marginBottom = '4px';
+					label.appendChild(renderBreadcrumb(child.context, currentFile));
+					childDiv.appendChild(label);
+					childDiv.innerHTML += renderDelta(child.delta, child.left, child.right);
+					diffPane.appendChild(childDiv);
+				}
+			} else {
+				diffPane.innerHTML = renderDelta(change.delta, change.left, change.right);
+			}
+		} catch (e) {
+			diffPane.innerHTML = `<pre style="color:#c62828">Error rendering delta: ${escHtml(e.message)}\n${escHtml(JSON.stringify(change.delta, null, 2).slice(0, 500))}</pre>`;
+		}
+
+		body.appendChild(diffPane);
+
+		// Source pane
+		const sourceInfo = change.sourceInfo;
+		if (sourceInfo && sourceInfo.file && sourceInfo.line) {
+			const sourcePane = document.createElement('div');
+			sourcePane.className = 'change-source';
+
+			const sourceData = getSource(sourceInfo.file, sourceInfo.line, sourceInfo.endLine);
+			if (sourceData) {
+				const header = document.createElement('div');
+				header.className = 'source-header';
+				header.textContent = `${sourceInfo.file}:${sourceInfo.line}`;
+				sourcePane.appendChild(header);
+
+				const wrap = document.createElement('div');
+				wrap.className = 'source-wrap';
+
+				const startLine = sourceData.startLine || sourceInfo.line || 1;
+				const lineCount = sourceData.source.split('\n').length;
+				const lineNums = document.createElement('div');
+				lineNums.className = 'line-numbers';
+				lineNums.textContent = Array.from({ length: lineCount }, (_, i) => startLine + i).join('\n');
+				wrap.appendChild(lineNums);
+
+				const pre = document.createElement('pre');
+				const code = document.createElement('code');
+				code.className = 'language-php';
+				code.textContent = sourceData.source;
+				pre.appendChild(code);
+				wrap.appendChild(pre);
+
+				sourcePane.appendChild(wrap);
+				hljs.highlightElement(code);
+			} else {
+				sourcePane.innerHTML = `<div class="source-header">${escHtml(sourceInfo.file)}:${sourceInfo.line}</div><pre style="color:#999">Source not available. Run generate-source-map.php.</pre>`;
+			}
+
+			body.appendChild(sourcePane);
+		}
+
+		card.appendChild(body);
+		content.appendChild(card);
+	}
+}
+
+function renderDelta(delta, left, right) {
+	// Try jsondiffpatch HTML formatter
+	if (delta && typeof delta === 'object' && !Array.isArray(delta)) {
+		try {
+			const html = htmlFormatter.format(delta, left);
+			if (html) return html;
+		} catch (e) {
+			// Fall through
+		}
+	}
+
+	// Simple array delta rendering
+	if (Array.isArray(delta)) {
+		if (delta.length === 1) {
+			// Addition
+			return `<div style="background:#e6ffec;padding:4px 8px;border-radius:4px"><strong>Added:</strong><pre>${escHtml(JSON.stringify(delta[0], null, 2))}</pre></div>`;
+		}
+		if (delta.length === 2) {
+			// Modification
+			return `<div style="display:flex;gap:8px">
+				<div style="flex:1;background:#ffeef0;padding:4px 8px;border-radius:4px"><strong>Old:</strong><pre>${escHtml(JSON.stringify(delta[0], null, 2))}</pre></div>
+				<div style="flex:1;background:#e6ffec;padding:4px 8px;border-radius:4px"><strong>New:</strong><pre>${escHtml(JSON.stringify(delta[1], null, 2))}</pre></div>
+			</div>`;
+		}
+		if (delta.length === 3 && delta[2] === 0) {
+			// Deletion
+			return `<div style="background:#ffeef0;padding:4px 8px;border-radius:4px"><strong>Removed:</strong><pre>${escHtml(JSON.stringify(delta[0], null, 2))}</pre></div>`;
+		}
+		if (delta.length === 3 && delta[2] === 2) {
+			// Text diff
+			return `<div style="background:#fff8e1;padding:4px 8px;border-radius:4px"><strong>Text diff:</strong><pre>${escHtml(delta[0])}</pre></div>`;
+		}
+		if (delta.length === 3 && delta[2] === 3) {
+			// Array move
+			const name = left?.name || right?.name || '(unknown)';
+			return `<div style="background:#e8eaf6;padding:8px 12px;border-radius:4px">
+				<strong>Moved</strong> <code>${escHtml(name)}</code> to index <strong>${delta[1]}</strong>
+			</div>`;
+		}
+	}
+
+	// Fallback: show raw JSON
+	return `<pre>${escHtml(JSON.stringify(delta, null, 2).slice(0, 2000))}</pre>`;
+}
+
+function getSource(file, line, endLine) {
+	if (!sourceMap || !sourceMap[file]) return null;
+	const key = `${line}-${endLine || line}`;
+	return sourceMap[file][key] || null;
+}
+
+function filterChanges(changes) {
+	const showWs = document.getElementById('filter-ws').checked;
+	const showBaseline = document.getElementById('filter-baseline').checked;
+	const category = document.getElementById('filter-category').value;
+	const entity = document.getElementById('filter-entity').value;
+	const search = document.getElementById('filter-search').value.toLowerCase();
+
+	return changes.filter(c => {
+		if (!showWs && c.whitespaceOnly) return false;
+		if (!showBaseline && c.category) return false;
+		if (category && c.category !== category) return false;
+		if (entity && c.entityType !== entity) return false;
+		if (search && !c.contextLabel.toLowerCase().includes(search)) return false;
+		return true;
+	});
+}
+
+function applyFilters() {
+	renderFileTree();
+	if (currentFile) renderChanges(currentFile);
+}
+
+// Container keys that introduce a named entity — replaced by a badge
+const ENTITY_BADGE_MAP = {
+	functions:  { type: 'function', label: 'FN' },
+	methods:    { type: 'method',   label: 'M'  },
+	hooks:      { type: 'hook',     label: 'H'  },
+	classes:    { type: 'class',    label: 'C'  },
+	properties: { type: 'property', label: 'P'  },
+	tags:       { type: 'tag',      label: '@'  },
+	arguments:  { type: 'argument', label: 'A'  },
+};
+
+/**
+ * Render a breadcrumb from a context array.
+ * Container keys (functions/methods/hooks/classes) are swallowed and the
+ * following segment gets an inline colored badge instead.
+ */
+function renderBreadcrumb(context, filePath) {
+	const wrap = document.createElement('span');
+	wrap.className = 'breadcrumb';
+
+	// Segments to render: [{ text, badge? }]
+	const segments = [];
+
+	// First segment is always the file path
+	segments.push({ text: filePath });
+
+	let i = 0;
+	while (i < context.length) {
+		const seg = context[i];
+
+		if (ENTITY_BADGE_MAP[seg] && i + 1 < context.length) {
+			// Swallow the container key, badge the next segment
+			const { type, label } = ENTITY_BADGE_MAP[seg];
+			const name = context[i + 1];
+			segments.push({ text: name, badge: { type, label } });
+			i += 2;
+			continue;
+		}
+
+		// Skip file/root/path noise
+		if (seg === 'file' || seg === 'root' || seg === 'path') { i++; continue; }
+
+		segments.push({ text: seg });
+		i++;
+	}
+
+	for (let j = 0; j < segments.length; j++) {
+		if (j > 0) {
+			const sep = document.createElement('span');
+			sep.className = 'sep';
+			sep.textContent = '›';
+			wrap.appendChild(sep);
+		}
+
+		const { text, badge } = segments[j];
+
+		if (badge) {
+			const b = document.createElement('span');
+			b.className = `entity-badge ${badge.type}`;
+			b.textContent = badge.label;
+			wrap.appendChild(b);
+		}
+
+		const s = document.createElement('span');
+		s.className = 'seg';
+		s.textContent = text;
+		wrap.appendChild(s);
+	}
+
+	return wrap;
+}
+
+function escHtml(str) {
+	if (typeof str !== 'string') return String(str);
+	return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function debounce(fn, ms) {
+	let timer;
+	return (...args) => {
+		clearTimeout(timer);
+		timer = setTimeout(() => fn(...args), ms);
+	};
+}
+
+loadData();
+</script>
+</body>
+</html>

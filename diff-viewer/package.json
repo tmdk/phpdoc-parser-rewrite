@@ -1,0 +1,10 @@
+{
+  "name": "diff-viewer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@dmsnell/diff-match-patch": "^1.1.0",
+    "jsondiffpatch": "^0.7.3"
+  }
+}
